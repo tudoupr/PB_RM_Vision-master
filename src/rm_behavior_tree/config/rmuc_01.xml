@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="BehaviorTree">
+  <!-- 根节点，指定行为树的 ID -->
+  <BehaviorTree ID="BehaviorTree">
+    <!-- 反应序列节点（ReactiveSequence）：顺序执行子节点，直到其中一个失败 -->
+    <ReactiveSequence>
+      
+      <!-- 订阅机器人的 HP 信息 -->
+      <SubAllRobotHP topic_name="robot_hp" robot_hp="{robot_hp}"/>
+      
+      <!-- 订阅探测到的装甲板信息 -->
+      <SubArmors topic_name="/detector/armors" armors="{armors}"/>
+      
+      <!-- 订阅机器人的状态信息 -->
+      <SubRobotStatus topic_name="robot_status" robot_status="{robot_status}"/>
+      
+      <!-- 订阅游戏的状态信息 -->
+      <SubGameStatus topic_name="game_status" game_status="{game_status}"/>
+      
+      <!-- 循环节点（WhileDoElse）：循环执行子节点，直到其中一个条件失败 -->
+      <WhileDoElse>
+        
+        <!-- 检查游戏是否开始，游戏进度为4且剩余时间在0到300秒之间 -->
+        <IsGameTime name="IsGameStart" message="{game_status}" game_progress="4" lower_remain_time="0" higher_remain_time="300"/>
+        
+        <!-- 反应序列节点 -->
+        <ReactiveSequence>
+          
+          <!-- 循环节点，用于控制云台扫描和底盘旋转 -->
+          <WhileDoElse name="Whether gimbal_scan/chassis_spin">
+            <!-- 检测到敌人 -->
+            <IsDetectEnemy message="{armors}"/>
+            <!-- 停止云台扫描，底盘以0.5的速度旋转 -->
+            <RobotControl stop_gimbal_scan="True" chassis_spin_vel="0.5"/>
+            <!-- 重新启动云台扫描，底盘继续以0.5的速度旋转 -->
+            <RobotControl stop_gimbal_scan="False" chassis_spin_vel="0.5"/>
+          </WhileDoElse>
+          
+          <!-- 处理机器人状态的子节点 -->
+          <WhileDoElse>
+            <!-- 检查是否检测到敌人，并且机器人的状态是否正常 -->
+            <Sequence>
+              <IsDetectEnemy message="{armors}"/>
+              <IsStatusOK message="{robot_status}" hp_threshold="400" heat_threshold="350"/>
+            </Sequence>
+            
+            <!-- 如果机器人状态不正常，则执行以下操作 -->
+            <WhileDoElse>
+              <!-- 检查机器人是否被攻击 -->
+              <IsAttaked message="{robot_status}"/>
+              <!-- 异步序列节点（AsyncSequence）：并行执行子节点 -->
+              <AsyncSequence>
+                <!-- 获取当前位置信息 -->
+                <GetCurrentLocation current_location="{current_location}"/>
+                <!-- 移动到附近目标，目标数量为3，期望距离为0.3米 -->
+                <MoveAround expected_nearby_goal_count="3" expected_dis="0.3" message="{current_location}"/>
+              </AsyncSequence>
+              
+              <!-- 回退节点（Fallback）：尝试执行子节点，直到其中一个成功 -->
+              <Fallback name="Whether interrupt navigation">
+                <!-- 如果状态正常（HP > 250），则导航到补给区 -->
+                <IsStatusOK message="{robot_status}" hp_threshold="250" heat_threshold="350"/>
+                <SendGoal name="SupplyArea" goal_pose="-3.63;-7.21;0; 0;0;0;1" action_name="navigate_to_pose"/>
+              </Fallback>
+            </WhileDoElse>
+            
+            <!-- 处理正常状态的情况 -->
+            <WhileDoElse>
+              <!-- 检查机器人状态是否正常 -->
+              <IsStatusOK message="{robot_status}" hp_threshold="400" heat_threshold="350"/>
+              
+              <!-- 如果状态正常且被攻击 -->
+              <WhileDoElse>
+                <!-- 异步序列节点 -->
+                <AsyncSequence name="Dodge">
+                  <!-- 获取当前位置信息 -->
+                  <GetCurrentLocation current_location="{current_location}"/>
+                  <!-- 移动到附近目标 -->
+                  <MoveAround expected_nearby_goal_count="3" expected_dis="0.3" message="{current_location}"/>
+                </AsyncSequence>
+                
+                <!-- 如果前面的动作失败，则进行以下操作 -->
+                <WhileDoElse>
+                  <!-- 检查前哨状态是否正常 -->
+                  <IsOutpostOK robot_status="{robot_status}" all_robot_hp="{robot_hp}" hp_threshold="10"/>
+                  <!-- 导航到保护区域 -->
+                  <SendGoal name="ProtectFeiPo" goal_pose="7.71;6.8;0; 0;0;0;1" action_name="navigate_to_pose"/>
+                  <!-- 导航到家 -->
+                  <SendGoal name="Home" goal_pose="0;0;0; 0;0;0;1" action_name="navigate_to_pose"/>
+                </WhileDoElse>
+              </WhileDoElse>
+              
+              <!-- 如果状态正常，则导航到补给区 -->
+              <SendGoal name="SupplyArea" goal_pose="-3.63;-7.21;0; 0;0;0;1" action_name="navigate_to_pose"/>
+            </WhileDoElse>
+          </WhileDoElse>
+        </ReactiveSequence>
+        
+        <!-- 如果上面所有条件都不满足，则导航回家 -->
+        <SendGoal name="Home" goal_pose="0;0;0; 0;0;0;1" action_name="navigate_to_pose"/>
+      </WhileDoElse>
+    </ReactiveSequence>
+  </BehaviorTree>
+
+  <!-- Description of Node Models (used by Groot) -->
+<!-- 树节点模型 -->
+<TreeNodesModel>
+  
+  <!-- 获取当前位置信息 -->
+  <Action ID="GetCurrentLocation" editable="true">
+    <!-- 输出端口，返回当前位置 -->
+    <output_port name="current_location" default="{current_location}"/>
+  </Action>
+
+  <!-- 检测是否被攻击 -->
+  <Action ID="IsAttaked" editable="true">
+    <!-- 输入端口，接受机器人状态信息 -->
+    <input_port name="message" default="{robot_status}"/>
+  </Action>
+
+  <!-- 检测是否检测到敌人 -->
+  <Action ID="IsDetectEnemy" editable="true">
+    <!-- 输入端口，接受盔甲信息 -->
+    <input_port name="message" default="{armors}"/>
+  </Action>
+
+  <!-- 检测游戏时间 -->
+  <Action ID="IsGameTime" editable="true">
+    <!-- 输入端口，接受状态信息 -->
+    <input_port name="message" default="{game_status}"/>
+    <!-- 输入端口，进度 -->
+    <input_port name="game_progress" default="4"/>
+    <!-- 输入端口，剩余时间的下限 -->
+    <input_port name="lower_remain_time" default="0"/>
+    <!-- 输入端口，剩余时间的上限 -->
+    <input_port name="higher_remain_time" default="300"/>
+  </Action>
+
+  <!-- 检测前哨是否正常 -->
+  <Action ID="IsOutpostOK" editable="true">
+    <!-- 输入端口，接受机器人状态信息 -->
+    <input_port name="robot_status" default="{robot_status}"/>
+    <!-- 输入端口，接受所有机器人的生命值 -->
+    <input_port name="all_robot_hp" default="{robot_hp}"/>
+    <!-- 输入端口，生命值阈值 -->
+    <input_port name="hp_threshold" default="10"/>
+  </Action>
+
+  <!-- 检测状态是否正常 -->
+  <Action ID="IsStatusOK" editable="true">
+    <!-- 输入端口，接受机器人状态信息 -->
+    <input_port name="message" default="{robot_status}"/>
+    <!-- 输入端口，生命值阈值 -->
+    <input_port name="hp_threshold" default="100"/>
+    <!-- 输入端口，热量阈值 -->
+    <input_port name="heat_threshold" default="350"/>
+  </Action>
+
+  <!-- 移动机器人 -->
+  <Action ID="MoveAround" editable="true">
+    <!-- 输入端口，期望附近目标数量 -->
+    <input_port name="expected_nearby_goal_count" default="5"/>
+    <!-- 输入端口，期望距离 -->
+    <input_port name="expected_dis" default="0.3"/>
+    <!-- 输入端口，接受当前位置 -->
+    <input_port name="message" default="{current_location}"/>
+  </Action>
+
+  <!-- 控制机器人 -->
+  <Action ID="RobotControl" editable="true">
+    <!-- 输入端口，停止云台扫描 -->
+    <input_port name="stop_gimbal_scan" default="True"/>
+    <!-- 输入端口，底盘旋转速度 -->
+    <input_port name="chassis_spin_vel" default="False"/>
+  </Action>
+
+  <!-- 发送目标 -->
+  <Action ID="SendGoal" editable="true">
+    <!-- 输入端口，目标位姿 -->
+    <input_port name="goal_pose" default="0;0;0; 0;0;0;1"/>
+    <!-- 输入端口，动作名称 -->
+    <input_port name="action_name" default="navigate_to_pose"/>
+  </Action>
+
+  <!-- 订阅所有机器人的生命值 -->
+  <Action ID="SubAllRobotHP" editable="true">
+    <!-- 输入端口，话题名称 -->
+    <input_port name="topic_name" default="robot_hp"/>
+    <!-- 输出端口，返回所有机器人的生命值 -->
+    <output_port name="robot_hp" default="{robot_hp}"/>
+  </Action>
+
+  <!-- 订阅盔甲信息 -->
+  <Action ID="SubArmors" editable="true">
+    <!-- 输入端口，话题名称 -->
+    <input_port name="topic_name" default="/detector/armors"/>
+    <!-- 输出端口，返回盔甲信息 -->
+    <output_port name="armors" default="{armors}"/>
+  </Action>
+
+  <!-- 订阅游戏状态 -->
+  <Action ID="SubGameStatus" editable="true">
+    <!-- 输入端口，话题名称 -->
+    <input_port name="topic_name" default="game_status"/>
+    <!-- 输出端口，返回游戏状态 -->
+    <output_port name="game_status" default="{game_status}"/>
+  </Action>
+
+  <!-- 订阅机器人状态 -->
+  <Action ID="SubRobotStatus" editable="true">
+    <!-- 输入端口，话题名称 -->
+    <input_port name="topic_name" default="robot_status"/>
+    <!-- 输出端口，返回机器人状态 -->
+    <output_port name="robot_status" default="{robot_status}"/>
+  </Action>
+  
+</TreeNodesModel>
+
+</root>

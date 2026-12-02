@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="BehaviorTree">
+  <BehaviorTree ID="BehaviorTree">
+    <ReactiveSequence>
+      <!-- 订阅信息 -->
+      <SubAllRobotHP topic_name="robot_hp" robot_hp="{robot_hp}"/>
+      <SubArmors topic_name="/detector/armors" armors="{armors}"/>
+      <SubRobotStatus topic_name="robot_status" robot_status="{robot_status}"/>
+      <SubGameStatus topic_name="game_status" game_status="{game_status}"/>
+      
+      <!-- 条件分支 -->
+      <Fallback>
+        <Sequence>
+          <IsStatusOK name="CheckStatus"
+                      message="{robot_status}"
+                      hp_threshold="150"
+                      heat_threshold="1000"/>
+          <!-- 先移动到A点，然后循环在C点和A点之间 -->
+          <Sequence>
+            <SendGoalAsync name="MoveToA"
+                      goal_pose="4.0;-2.06;0; 0;0;0;1"
+                      action_name="navigate_to_pose"/>
+            <Repeat num_cycles="-1">
+               <AsyncSequence>
+                <SendGoalAsync name="MoveToC"
+                          goal_pose="4.0;-3.5;0; 0;0;0;1"
+                          action_name="navigate_to_pose"/>
+                <SendGoalAsync name="MoveToA"
+                          goal_pose="4.0;-2.06;0; 0;0;0;1"
+                          action_name="navigate_to_pose"/>
+                <IsStatusOK name="CheckInLoop" 
+                          message="{robot_status}"
+                          hp_threshold="150"
+                          heat_threshold="1000"/>
+              </AsyncSequence>
+            </Repeat>
+          </Sequence>
+        </Sequence>
+        <!-- 不满足条件时移动到B点 -->
+        <SendGoalAsync name="MoveToB"
+                  goal_pose="-0.11;-0.00;0; 0;0;0;1"
+                  action_name="navigate_to_pose"/>
+      </Fallback>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

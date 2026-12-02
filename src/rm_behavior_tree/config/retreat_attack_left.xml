@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="BehaviorTree">
+  <!-- 根节点，指定行为树的 ID -->
+  <BehaviorTree ID="BehaviorTree">
+    <!-- 反应序列节点：顺序执行子节点，直到其中一个失败 -->
+    <ReactiveSequence>
+      
+      <!-- 订阅机器人的 HP 信息 -->
+      <SubAllRobotHP topic_name="robot_hp" robot_hp="{robot_hp}"/>
+      
+      <!-- 订阅探测到的装甲板信息 -->
+      <SubArmors topic_name="/detector/armors" armors="{armors}"/>
+      
+      <!-- 订阅机器人的状态信息 -->
+      <SubRobotStatus topic_name="robot_status" robot_status="{robot_status}"/>
+      
+      <!-- 订阅游戏的状态信息 -->
+      <SubGameStatus topic_name="game_status" game_status="{game_status}"/>
+      
+      <!-- 根据 game_progress 的值选择不同的路径 -->
+      <Fallback name="ChoosePathBasedOnGameProgress">
+        
+        <!-- 当 game_progress=1 时 -->
+        <Sequence>
+          <IsGameProgress message="{game_status}" expected_progress="1"/>
+          <ReactiveSequence name="PathForGameProgress1">
+            <!-- 导航到 a 点 -->
+            <SendGoal name="a_point" goal_pose="a_x;a_y;a_z; a_qx;a_qy;a_qz;a_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 b 点 -->
+            <SendGoal name="b_point" goal_pose="b_x;b_y;b_z; b_qx;b_qy;b_qz;b_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 c 点 -->
+            <SendGoal name="c_point" goal_pose="c_x;c_y;c_z; c_qx;c_qy;c_qz;c_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 d 点 -->
+            <SendGoal name="d_point" goal_pose="d_x;d_y;d_z; d_qx;d_qy;d_qz;d_qw" action_name="navigate_to_pose"/>
+          </ReactiveSequence>
+        </Sequence>
+        
+        <!-- 当 game_progress=2 时 -->
+        <Sequence>
+          <IsGameProgress message="{game_status}" expected_progress="2"/>
+          <ReactiveSequence name="PathForGameProgress2">
+            <!-- 导航到 e 点 -->
+            <SendGoal name="e_point" goal_pose="e_x;e_y;e_z; e_qx;e_qy;e_qz;e_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 f 点 -->
+            <SendGoal name="f_point" goal_pose="f_x;f_y;f_z; f_qx;f_qy;f_qz;f_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 g 点 -->
+            <SendGoal name="g_point" goal_pose="g_x;g_y;g_z; g_qx;g_qy;g_qz;g_qw" action_name="navigate_to_pose"/>
+            <!-- 导航到 h 点 -->
+            <SendGoal name="h_point" goal_pose="h_x;h_y;h_z; h_qx;h_qy;h_qz;h_qw" action_name="navigate_to_pose"/>
+          </ReactiveSequence>
+        </Sequence>
+        
+        <!-- 当 game_progress 不是 1 或 2 时，机器人静止不动 -->
+        <StopRobot/>
+        
+      </Fallback>
+      
+    </ReactiveSequence>
+  </BehaviorTree>
+
+  <!-- Description of Node Models (used by Groot) -->
+  <TreeNodesModel>
+    
+    <!-- 检测 game_progress 是否等于某个值 -->
+    <Action ID="IsGameProgress" editable="true">
+      <input_port name="message" default="{game_status}"/>
+      <input_port name="expected_progress" default="1"/>
+    </Action>
+    
+    <!-- 停止机器人 -->
+    <Action ID="StopRobot" editable="true">
+      <input_port name="stop_chassis" default="True"/>
+      <input_port name="stop_gimbal" default="True"/>
+    </Action>
+    
+    <!-- 获取当前位置信息 -->
+    <Action ID="GetCurrentLocation" editable="true">
+      <output_port name="current_location" default="{current_location}"/>
+    </Action>
+
+    <!-- 检测是否被攻击 -->
+    <Action ID="IsAttaked" editable="true">
+      <input_port name="message" default="{robot_status}"/>
+    </Action>
+
+    <!-- 检测是否检测到敌人 -->
+    <Action ID="IsDetectEnemy" editable="true">
+      <input_port name="message" default="{armors}"/>
+    </Action>
+
+    <!-- 检测游戏时间 -->
+    <Action ID="IsGameTime" editable="true">
+      <input_port name="message" default="{game_status}"/>
+      <input_port name="game_progress" default="4"/>
+      <input_port name="lower_remain_time" default="0"/>
+      <input_port name="higher_remain_time" default="300"/>
+    </Action>
+
+    <!-- 检测前哨是否正常 -->
+    <Action ID="IsOutpostOK" editable="true">
+      <input_port name="robot_status" default="{robot_status}"/>
+      <input_port name="all_robot_hp" default="{robot_hp}"/>
+      <input_port name="hp_threshold" default="10"/>
+    </Action>
+
+    <!-- 检测状态是否正常 -->
+    <Action ID="IsStatusOK" editable="true">
+      <input_port name="message" default="{robot_status}"/>
+      <input_port name="hp_threshold" default="100"/>
+      <input_port name="heat_threshold" default="350"/>
+    </Action>
+
+    <!-- 移动机器人 -->
+    <Action ID="MoveAround" editable="true">
+      <input_port name="expected_nearby_goal_count" default="5"/>
+      <input_port name="expected_dis" default="0.3"/>
+      <input_port name="message" default="{current_location}"/>
+    </Action>
+
+    <!-- 控制机器人 -->
+    <Action ID="RobotControl" editable="true">
+      <input_port name="stop_gimbal_scan" default="True"/>
+      <input_port name="chassis_spin_vel" default="False"/>
+    </Action>
+
+    <!-- 发送目标 -->
+    <Action ID="SendGoal" editable="true">
+      <input_port name="goal_pose" default="0;0;0; 0;0;0;1"/>
+      <input_port name="action_name" default="navigate_to_pose"/>
+    </Action>
+
+    <!-- 订阅所有机器人的生命值 -->
+    <Action ID="SubAllRobotHP" editable="true">
+      <input_port name="topic_name" default="robot_hp"/>
+      <output_port name="robot_hp" default="{robot_hp}"/>
+    </Action>
+
+    <!-- 订阅盔甲信息 -->
+    <Action ID="SubArmors" editable="true">
+      <input_port name="topic_name" default="/detector/armors"/>
+      <output_port name="armors" default="{armors}"/>
+    </Action>
+
+    <!-- 订阅游戏状态 -->
+    <Action ID="SubGameStatus" editable="true">
+      <input_port name="topic_name" default="game_status"/>
+      <output_port name="game_status" default="{game_status}"/>
+    </Action>
+
+    <!-- 订阅机器人状态 -->
+    <Action ID="SubRobotStatus" editable="true">
+      <input_port name="topic_name" default="robot_status"/>
+      <output_port name="robot_status" default="{robot_status}"/>
+    </Action>
+    
+  </TreeNodesModel>
+
+</root>

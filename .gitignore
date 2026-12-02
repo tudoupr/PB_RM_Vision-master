@@ -1,0 +1,12 @@
+# ros folder
+build/
+install/
+log/
+
+# vscode file
+.vscode/
+
+# large / runtime data (excluded from git)
+src.zip
+*.pcd
+3s.*

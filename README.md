@@ -1,217 +1,254 @@
-# FYT2024 Vision Project
+colcon build --packages-select
+colcon build --packages-select livox_ros_driver2
+colcon build --executor sequential
 
- 中南大学FYT战队24赛季视觉项目主仓库，该项目在原rm_vision项目上扩展了自瞄选板、能量机关识别与预测、哨兵定位、自主导航等功能，为RoboMaster机器人实现了一套通用的算法框架
+# PB_RM_Simulation
 
+深圳北理莫斯科大学 北极熊战队 哨兵导航仿真/实车包
 
-## 一、项目结构
+## 一. 项目介绍
 
-*表示不在本仓库中直接提供，这部分模块已在[CSU-RM-Sentry](https://github.com/baiyeweiguang/CSU-RM-Sentry)开源
+本项目使用全向移动小车，附加 Livox Mid360 雷达与 IMU，在 RMUC/RMUL 地图进行导航算法仿真，仅需要调整参数即可移植到真实机器人中导航。
 
-```
-.
-│
-├── rm_bringup (启动及参数文件)
-│
-├── rm_robot_description (机器人urdf文件，坐标系的定义)
-│
-├── rm_interfaces (自定义msg、srv)
-│
-├── rm_hardware_driver
-│   ├── livox_ros_driver2 (*Livox激光雷达驱动)
-│   │
-│   ├── rm_camera_driver (相机驱动)
-│   │
-│   └── rm_vision_serial_driver (串口驱动)
-│
-├── rm_auto_aim (自瞄算法)
-│
-├── rm_rune (打符算法)
-│
-├── rm_localization (*定位算法)
-│
-├── rm_perception (*感知算法)
-│
-├── rm_navigation (*导航算法)
-│
-├── rm_decision (*自主决策算法)
-│
-├── rm_utils (工具包) 
-│   ├── math (包括PnP解算、弹道补偿等)
-│   │
-│   └── logger (日志库)
-│
-└── rm_upstart (自启动配置)
-```
+早期功能演示视频：[寒假在家，怎么调车！？更适合新手宝宝的 RM 导航仿真](https://b23.tv/xSNQGmb)
 
-## 二、环境
+|Gazebo 仿真|Fast_LIO/Point_LIO + Navigation2|
+|:-:|:-:|
+|![Gazebo 仿真](.docs/gazebo_RMUL.png)|![Fast_LIO/Point_LIO + Navigation2](.docs/FAST_LIO+Nav2.png)|
 
-如果你不需要完整功能，可以直接把相关的功能包删除掉
+|动态避障|
+|:-:|
+|![Gazebo 仿真](.docs/2024.5.11RMUL动态避障2.gif)|
 
-### 1. 基础
-- Ubuntu 22.04
-- ROS2 Humble
-- 大恒相机驱动
+|一键偷家|
+|:-:|
+|![Gazebo 仿真](.docs/2024.5.11RMUC轨迹跟踪一键偷家.gif)|
 
-### 2. 自瞄 
-- fmt库
-  ```bash
-  sudo apt install libfmt-dev
-  ```
-- Sophus库 (G2O库依赖)
-   ```bash
-   git clone https://github.com/strasdat/Sophus
-   cd Sophus
-   mkdir build && cd build
-   cmake ..
-   make -j
-   sudo make install
-   ```
-- G2O库 (优化装甲板Yaw角度)
-    ```bash
-    sudo apt install libeigen3-dev libspdlog-dev libsuitesparse-dev qtdeclarative5-dev qt5-qmake libqglviewer-dev-qt5
-    git clone https://github.com/RainerKuemmerle/g2o
-    cd g2o
-    mkdir build && cd build
-    cmake ..
-    make -j
+### 1.1 rm_simulation 话题接口
+
+| **Topic name**      | **Type**                        | **Note**                         |
+|:-------------------:|:-------------------------------:|:--------------------------------:|
+| /livox/lidar             | livox_ros_driver2/msg/CustomMsg | Mid360 自定义消息类型   |
+| /livox/lidar/pointcloud | sensor_msgs/msg/PointCloud2     | ROS2 点云消息类型                      |
+| /livox/imu                | sensor_msgs/msg/Imu             | Gazebo 插件仿真 IMU                  |
+| /cmd_vel            | geometry_msgs/msg/Twist         | 全向小车运动控制接口                  |
+
+### 1.2 整体框图
+
+![功能包流程图](.docs/功能包流程图.png)
+
+## 二. 环境配置
+
+当前开发环境为 Ubuntu22.04, ROS2 humble, Gazebo Classic 11.10.0
+
+### 方式一：使用 Docker
+
+本项目已配置基础 Dockerfile，并可使用 [Dev Container](https://containers.dev/) 进行仿真测试和开发。
+
+> DevContainer 的一个特征是将代码的运行环境与代码本身完全隔离开来，在效果上类似将 workspace 挂载到了容器中。  
+> 在 Docker-image 中仅仅包含有关系统的配置（例如修改 .baserc 或安装依赖包等），其本身不存储任何项目代码和工作空间，做到了代码与环境的完全隔离。  
+> 可以通过 devcontainer.json 配置文件，快速修改和分发容器配置。  
+> 与 VSCode 深度融合，一键启动，无需任何命令。
+
+镜像仓库地址：[DockerHub: lihanchen2004/pb_rm_simulation](https://hub.docker.com/repository/docker/lihanchen2004/pb_rm_simulation)
+
+1. 安装 Docker
+
+2. 拉取镜像
+
+    ```sh
+    docker pull lihanchen2004/pb_rm_simulation:1.0.0
+    ```
+
+3. 在宿主机 VSCode 中 安装 `ms-vscode-remote.remote-containers` 插件
+
+4. 快捷键 `Ctrl+Shift+P`， 输入并点击 `Dev Containers:Rebuild and Reopen in Container`
+
+### 方式二：源码安装
+
+1. 克隆仓库
+
+    ```sh
+    git clone --recursive https://gitee.com/SMBU-POLARBEAR/pb_rmsimulation --depth=1
+    ```
+
+2. 安装 [Livox SDK2](https://github.com/Livox-SDK/Livox-SDK2)
+
+    ```sh
+    sudo apt install cmake
+    ```
+
+    ```sh
+    git clone https://github.com/Livox-SDK/Livox-SDK2.git
+    cd ./Livox-SDK2/
+    mkdir build
+    cd build
+    cmake .. && make -j
     sudo make install
     ```
-### 3. 能量机关
-- OpenVINO库 (能量机关识别)
-  
-   参考[OpenVINO官方文档](https://docs.openvino.ai/2022.3/openvino_docs_install_guides_installing_openvino_from_archive_linux.html)，建议同时安装GPU相关依赖
 
-- Ceres库 (能量机关曲线拟合)
-    ```bash
-    sudo apt install libceres-dev
+3. 安装依赖
+
+    ```sh
+    cd pb_rm_simulation
+
+    rosdep install -r --from-paths src --ignore-src --rosdistro $ROS_DISTRO -y
     ```
 
-### 4. 导航
-- Livox SDK2
+4. 编译
 
-  参考[Livox官方仓库](https://github.com/Livox-SDK/Livox-SDK2)
-
-- Navigation2 (导航)
-    ```bash
-    sudo apt install ros-humble-navigation2 ros-humble-nav2-bringup
+    ```sh
+    colcon build --symlink-install
     ```
 
-- PCL库 (导航时对点云的处理)
+## 三. 运行
+
+### 3.1 可选参数
+
+1. `world`:
+
+    - 仿真模式
+        - `RMUL` - [2024 Robomaster 3V3 场地](https://bbs.robomaster.com/forum.php?mod=viewthread&tid=22942&extra=page%3D1)
+        - `RMUC` - [2024 Robomaster 7V7 场地](https://bbs.robomaster.com/forum.php?mod=viewthread&tid=22942&extra=page%3D1)
+
+    - 真实环境
+        - 自定，world 等价于 `.pcd(ICP使用的点云图)` 文件和 `.yaml(Nav使用的栅格地图)` 的名称
+
+2. `mode`:
+   - `mapping` - 边建图边导航
+   - `nav` - 已知全局地图导航
+
+3. `lio`:
+   - `fastlio` - 使用 [Fast_LIO](https://github.com/LihanChen2004/FAST_LIO/tree/ROS2)，里程计约 10Hz
+   - `pointlio` - 使用 [Point_LIO](https://github.com/LihanChen2004/Point-LIO/tree/RM2024_SMBU_auto_sentry)，可以输出100+Hz的Odometry，对导航更友好，但相对的，CPU占用会更高
+
+4. `localization` (仅 `mode:=nav` 时本参数有效)
+   - `slam_toolbox` - 使用 [slam_toolbox](https://github.com/SteveMacenski/slam_toolbox) localization 模式定位，动态场景中效果更好
+   - `amcl` - 使用 [AMCL](https://navigation.ros.org/configuration/packages/configuring-amcl.html) 经典算法定位
+   - `icp` - 使用 [icp_registration](https://github.com/baiyeweiguang/CSU-RM-Sentry/tree/main/src/rm_localization/icp_registration)，仅在第一次启动或者手动设置 /initialpose 时进行点云配准。获得初始位姿后只依赖 LIO 进行定位，没有回环检测，在长时间运行后可能会出现累积误差。
+
+    Tips:
+    1. 若使用 AMCL 算法定位时，启动后需要在 rviz2 中手动给定初始位姿。
+    2. 若使用 slam_toolbox 定位，需要提供 .posegraph 地图，详见 [如何保存 .pgm 和 .posegraph 地图？](https://gitee.com/SMBU-POLARBEAR/pb_rmsimulation/issues/I9427I)
+    3. 若使用 ICP_Localization 定位，需要提供 .pcd 点云图
+
+5. `lio_rviz`:
+   - `True` - 可视化 FAST_LIO 或 Point_LIO 的点云图
+
+6. `nav_rviz`:
+   - `True` - 可视化 navigation2
+
+### 3.2 仿真模式示例
+
+- 边建图边导航
+
+    ```sh
+    ros2 launch rm_nav_bringup bringup_sim.launch.py \
+    world:=RMUC \
+    mode:=mapping \
+    lio:=fastlio \
+    lio_rviz:=False \
+    nav_rviz:=True
     ```
-    sudo apt install libpcl-dev
+
+- 已知全局地图导航
+
+    ```sh
+    ros2 launch rm_nav_bringup bringup_sim.launch.py \
+    world:=3S \
+    mode:=nav \
+    lio:=fastlio \
+    localization:=slam_toolbox \
+    lio_rviz:=False \
+    nav_rviz:=True
     ```
 
-### 5. 其他
+### 3.3 真实模式示例
 
-本文档中可能有缺漏，如有，可以用`rosdep`安装剩下依赖
+- 边建图边导航
 
-```bash
-rosdep install --from-paths src --ignore-src -r -y
+    ```sh
+    ros2 launch rm_nav_bringup bringup_real.launch.py \
+    world:=YOUR_WORLD_NAME \
+    mode:=mapping  \
+    lio:=fastlio \
+    lio_rviz:=False \
+    nav_rviz:=True
+    ```
 
+    Tips:
+
+    1. 保存点云 pcd 文件：需先在 [fastlio_mid360.yaml](src/rm_nav_bringup/config/reality/fastlio_mid360_real.yaml) 中 将 `pcd_save_en` 改为 `true`，并设置 .pcd 文件的路径，运行时新开终端输入命令 `ros2 service call /map_save std_srvs/srv/Trigger`，即可保存点云文件。
+    2. 保存地图：请参考 [如何保存 .pgm 和 .posegraph 地图？](https://gitee.com/SMBU-POLARBEAR/pb_rmsimulation/issues/I9427I)。地图名需要与 `YOUR_WORLD_NAME` 保持一致。
+
+- 已知全局地图导航
+
+    ```sh
+    ros2 launch rm_nav_bringup bringup_real.launch.py \
+    world:=3S \
+    mode:=nav \
+    lio:=fastlio \
+    localization:=slam_toolbox \
+    lio_rviz:=False \
+    nav_rviz:=True
+    ```
+
+    Tips: 栅格地图文件和 pcd 文件需具为相同名称，分别存放在 `src/rm_nav_bringup/map` 和 `src/rm_nav_bringup/PCD` 中，启动导航时 world 指定为文件名前缀即可。
+
+### 3.4 小工具 - 键盘控制
+
+```sh
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
 ```
 
-## 三、编译与运行
+## 四. 实车适配关键参数
 
-修改rm_bringup/config/launch_params.yaml，选择需要启动的功能
+1. 雷达 ip
 
-```bash
-# 编译
-colcon build --symlink-install --parallel-workers 4 #本仓库包含的功能包过多，建议限制同时编译的线程数
-# 运行
-source install/setup.bash
-ros2 launch rm_bringup bringup.launch.py
-```
+    本导航包已内置 [livox_ros_driver2](https://gitee.com/SMBU-POLARBEAR/livox_ros_driver2_humble)，可直接修改 [MID360_config.json](./src/rm_nav_bringup/config/reality/MID360_config.json) - `lidar_configs` - `ip`
 
-默认日志和内录视频路径为`~/fyt2024-log/`
+2. 测量机器人底盘正中心到雷达的相对坐标
 
-> 我们的日志库是用fmt搓的，不使用ros2的日志库
+    x, y 距离比较重要，将影响云台旋转时解算到 base_link 的坐标准确性
 
+    填入 [measurement_params_real.yaml](./src/rm_nav_bringup/config/reality/measurement_params_real.yaml)
 
-## 四、自启动
+    若雷达倾斜放置，无需在此处填入 rpy，而是将点云旋转角度填入 [MID360_config.json](./src/rm_nav_bringup/config/reality/MID360_config.json) - `extrinsic_parameter`
 
-- 编译程序后，进入rm_upstart文件夹
+3. 测量雷达与地面的垂直距离
 
-```bash
-cd rm_upstart
-```
+    此参数影响点云分割效果
 
-- 修改**rm_watch_dog.sh**中的`NAMESPACE`（ros命名空间）、`NODE_NAMES`（需要看门狗监控的节点）和`WORKING_DIR` （代码路径）
+    填入 [segmentation_real.yaml](./src/rm_nav_bringup/config/reality/segmentation_real.yaml) - `sensor_height`
 
-- 注册服务
-  
-```bash
-sudo chmod +x ./register_service.sh
-sudo ./register_service.sh
+4. nav2_params
 
-# 正常时有如下输出
-# Creating systemd service file at /etc/systemd/system/rm.service...
-# Reloading systemd daemon...
-# Enabling service rm.service...
-# Starting service rm.service...
-# Service rm.service has been registered and started.
-```
+    参数很多，比较重要的是 robot_radius 和 速度相关参数。详见 [nav2官方文档](https://docs.nav2.org/)
 
-- 查看程序状态
+## 后记
 
-```bash
-systemctl status rm
-```
+> 这个仿真包也是我学习的一个记录，也是我学习的一个起点。
 
-- 查看终端输出
-```
-查看screen.output或~/fyt2024-log下的日志
-```  
+很难想象一年前的五月，我连 Ubuntu 和 ROS 是都不知道。笔者大一时只是个混子，北极熊第一届视觉组成员（其实啥也没干），但误打误撞去了 2023 联盟赛广东站赛场。当时只是作为一个观众+摄影师，但赛场的氛围是无以言表的，回来后 RM 浓度就开始逐渐增高，尝试部署华师2023的视觉开源，也在这段时间逐渐学会了自学的方式，写下了第一篇 [算法组文档](https://flowus.cn/lihanchen/facb28a9-5d34-42a7-9bc8-630a182c3571) 。
 
-- 关闭程序
+暑假时参加了“快递速达”的支线任务（比赛），那是第一次初识导航，还记得举着电脑拿着2D雷达在实验楼建图的喜悦。后来被春茧里华农的“自动驾驶”哨兵震撼到了，于是乎大二上和“实验楼安家组”出去喝粥路上，队长问我 24 赛季你想做啥，我毫不犹豫的答出了“导航”。
 
-```bash
-systemctl stop rm
-```
+抱着玩一玩练练手的心态创建了本仓库，第一个 [commit](https://gitee.com/SMBU-POLARBEAR/pb_rmsimulation/commit/a3e475ce59c60d68462e4555a76113e4ba1295f1) 在 2023-09-27，当时借鉴的还是 [华农 2023 RMUL 哨兵导航开源包](https://github.com/SCAU-RM-NAV/rm2023_auto_sentry_ws) 和 [湖工大RMUC地图](https://github.com/HBUTHUANGPX/Hbut_LC_sentry)，在此基础上只是加了 mid360 的仿真。后来 2023.10 月 中南大学 FYT 战队开源了[RM 哨兵上位机算法](https://github.com/baiyeweiguang/CSU-RM-Sentry)，是当时少见的 ROS2 nav2 导航框架，于是乎当时就想着缝进初代导航包（直到现在也是中南 FYT 的模样）。在不断尝试新算法的过程中，对 Gazebo 和 ros2_launch 也有了更深入的了解。
 
-- 取消自启动
+如果没有开发这个仿真包，我可能也不会有机会接触到导航算法，也不会有机会接触到这么多优秀的开源项目。我还记得那是 2023.1.26，在港中深的哨兵上部署了我的仿真包（ RMUC 联队），改改 launch 文件居然就能让实车动起来了，意料之外地实现了 Sim2Real。由于学校没有机械专业，哨兵在联盟赛前不到两周才完全出生，于是乎备赛期间一直都是在赛博调车优化。
 
-```bash
-systemctl disable rm
-```
+上赛场了，从观众席到检录区。但当时由于在仿真中忽略了雷达偏心放置时的 tf 问题，导致实车云台旋转时定位不准，最终也没能在 RMUL 中发挥丝滑的导航走位...挺遗憾的。
 
-## 维护者及开源许可证
+鄙人非大佬，只是个缝合怪菜鸡。我的学习路径个人觉得是有点畸形的，并不是自下而上地先学理论再实践，而是自上而下地先实践再不断补理论的坑。但这种学习方式也不断地给我正反馈，梦里都在改代码，每天醒来都有盼头。
 
-> 赛季结束开源
+## 致谢（不分先后）
 
-Maintainer : FYT Vision Group
+Mid360 点云仿真：参考了 [livox_laser_simulation](https://github.com/Livox-SDK/livox_laser_simulation/blob/main/src/livox_points_plugin.cpp)、 [livox_laser_simulation_RO2](https://github.com/stm32f303ret6/livox_laser_simulation_RO2/blob/main/src/livox_points_plugin.cpp)、 [Issue15: CustomMsg](https://github.com/Livox-SDK/livox_laser_simulation/issues/15)。
 
-```
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+导航算法框架：基于 [中南大学 FYT 战队 RM 哨兵上位机算法](https://github.com/baiyeweiguang/CSU-RM-Sentry) 修改并适配仿真，在原有基础上添加对 base_link 的建模，提供多种可选定位方式并完善 launch 文件。
 
-    http://www.apache.org/licenses/LICENSE-2.0
+感谢深技大 Shockley，对雷达跟随云台旋转时的速度变换问题提供了很好的解决思路，从而有了 [fake_vel_transform](./src/rm_navigation/fake_vel_transform/) 功能包。
 
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-```
+感谢上海工程技术大学、辽宁科技大学、上海电力大学对本开源包的深度使用与交流，给了我很多优化方向。
 
-## 致谢
-
-感谢这个赛季视觉组的每一个成员的付出，感谢以下开源项目：
-
-- [rm_vision](https://gitlab.com/rm_vision) rv是本项目的基础，提供了一套可参考的，规范、易用、高效的视觉算法框架
-- [rmoss](https://github.com/robomaster-oss/rmoss_core) rmoss项目为RoboMaster提供通用基础功能模块包，本项目的串口驱动模块基于rmoss_base进行开发
-- [沈阳航空航天大学TUP战队2022赛季步兵视觉开源](https://github.com/tup-robomaster/TUP-InfantryVision-2022) 为本项目的能量机关识别与预测算法提供了参考
-- [沈阳航空航天大学YOLOX关键点检测模型](https://github.com/tup-robomaster/TUP-NN-Train-2) 提供了本项目能量机关识别模型训练代码
-- [四川大学OpenVINO异步推理代码](https://github.com/Ericsii/rm_vision-OpenVINO) 提供了本项目能量机关识别模型部署的代码
-- [上海交通大学自适应扩展卡尔曼滤波](https://github.com/julyfun/rm.cv.fans/tree/main) 使用Ceres自动微分功能，自动计算Jacobian矩阵
-
-
-## 更新日志
-
-- 参考上交开源，实现了EKF的自动求Jacobian矩阵
-- 增加了粒子滤波器，为状态估计提供新的选择
-- 修复了打符崩溃的问题（OpenVINO在推理时不能创建新的InferRequest，通过互斥锁解决）
-- 将自瞄解算修改为定时器回调，固定解算的频率
-- 增加手动补偿器ManualCompensator
-- 重写PnP选解逻辑
-- 修改了BA优化的代码，抽象出新的类ArmorPoseEstimator
+还有很多很多很多 RM 网友给了我很多鼓励和帮助，这里就不一一列举了（已达成龙王结局，QQ 里 RM 分组九十多人）。
